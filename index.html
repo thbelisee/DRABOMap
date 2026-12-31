@@ -200,12 +200,53 @@ const dm=m=>m<995?nf(Math.round(m/5)*5)+' m':nf(m/1000,m<9950?1:0)+' km';
 /* position */
 let me=null,wid=null,gerr='',wait=[],live0=false;
 const put=(la,lo,ac,t)=>{const f=!me;me={la,lo,ac};$('gps').className='on';$('gps').textContent=t;moved(f)};
-function gps(cb){if(cb)wait.push(cb);
+function gps(cb){
+ if(cb)wait.push(cb);
  if(me&&(live0||cb)){flush(true);return}
- if(!navigator.geolocation){gerr="Ce navigateur ne donne pas la position.";flush(false);return}
- $('gps').textContent='Recherche…';if(wid!==null)navigator.geolocation.clearWatch(wid);
- wid=navigator.geolocation.watchPosition(g=>{live0=true;gerr='';put(g.coords.latitude,g.coords.longitude,g.coords.accuracy,'Position à '+nf(g.coords.accuracy)+' m près');flush(true)},
- e=>{if(live0)return;gerr=e.code===1?(location.protocol==='https:'?"La position est refusée. Touchez l'icône à gauche de l'adresse, puis Autorisations, et autorisez la position. Sinon, placez-vous sur la carte.":"Chrome refuse la position à un fichier ouvert depuis le téléphone. Placez-vous sur la carte, ou utilisez la version en ligne."):"Position introuvable. Activez la localisation du téléphone et sortez à découvert.";$('gps').textContent=me?'Position approximative':'Activer ma position';navigator.geolocation.clearWatch(wid);wid=null;flush(false)},{enableHighAccuracy:true,maximumAge:4000,timeout:25000})}
+ if(!window.isSecureContext){
+   gerr="La localisation nécessite une connexion sécurisée. Ouvrez DRABOMap depuis https://thbelisee.github.io/DRABOMap/.";
+   $('gps').textContent='Activer ma position';flush(false);return;
+ }
+ if(!navigator.geolocation){
+   gerr="La localisation n'est pas disponible dans ce navigateur. Ouvrez DRABOMap directement dans Safari.";
+   $('gps').textContent='Activer ma position';flush(false);return;
+ }
+ $('gps').textContent='Recherche de votre position…';
+ if(wid!==null){navigator.geolocation.clearWatch(wid);wid=null;}
+ let completed=false;
+ const fail=e=>{
+   if(completed||live0)return;
+   const ios=/iPhone|iPad|iPod/i.test(navigator.userAgent);
+   if(e.code===1){
+     gerr=ios
+       ?"Safari n'a pas l'autorisation d'accéder à votre position. Dans Réglages de l'iPhone > Confidentialité et sécurité > Service de localisation, activez le service puis autorisez les sites web Safari. Revenez dans Safari, actualisez DRABOMap et touchez « Activer ma position ». Vérifiez aussi les réglages du site via le menu aA de Safari > Réglages du site web > Position > Autoriser."
+       :"L'accès à la position est refusé. Autorisez la localisation pour ce site dans les réglages du navigateur, puis actualisez DRABOMap.";
+   }else if(e.code===2){
+     gerr="Votre position est momentanément indisponible. Activez le service de localisation de l'appareil, vérifiez le signal GPS et réessayez.";
+   }else if(e.code===3){
+     gerr="La recherche de position a pris trop de temps. Réessayez à l'extérieur ou avec une meilleure réception GPS.";
+   }else{
+     gerr="Impossible de récupérer votre position. Vérifiez les autorisations de Safari et les réglages de localisation, puis réessayez.";
+   }
+   $('gps').textContent='Activer ma position';
+   if(wid!==null){navigator.geolocation.clearWatch(wid);wid=null;}
+   flush(false);
+ };
+ const success=g=>{
+   completed=true;live0=true;gerr='';
+   put(g.coords.latitude,g.coords.longitude,g.coords.accuracy,'Position à '+nf(g.coords.accuracy)+' m près');
+   flush(true);
+   // Une fois la première position obtenue, le suivi actualise la position en déplacement.
+   if(wid===null){
+     wid=navigator.geolocation.watchPosition(g2=>{
+       live0=true;gerr='';put(g2.coords.latitude,g2.coords.longitude,g2.coords.accuracy,'Position à '+nf(g2.coords.accuracy)+' m près');
+     },e=>{if(e.code===1){gerr="L'autorisation de localisation a été retirée. Vérifiez les réglages de Safari.";}},
+     {enableHighAccuracy:true,maximumAge:5000,timeout:30000});
+   }
+ };
+ // iOS Safari est plus fiable lorsqu'une première position est demandée après le toucher de l'utilisateur.
+ navigator.geolocation.getCurrentPosition(success,fail,{enableHighAccuracy:false,maximumAge:0,timeout:30000});
+}
 function flush(k){const w=wait;wait=[];w.forEach(f=>f(k));if(!k&&!w.length)toast(gerr)}
 $('gps').onclick=()=>{if(me){show('pc');map&&map.easeTo({center:[me.lo,me.la],zoom:15});live0||gps()}else gps()};
 let lm=0;function moved(first){meMark();const t=Date.now();if(!first&&t-lm<2500)return;lm=t;live();if($('pl').classList.contains('o')&&(first||!shown||scrollTop0()))list()}
